@@ -1,0 +1,524 @@
+<!-- ============================================================
+  PUTZPLAN – Cloud-Version für GitHub Pages
+  Sync über Firebase Authentication (E-Mail/Passwort) + Firestore.
+
+  SETUP (einmalig, ca. 10 Minuten):
+  1. https://console.firebase.google.com öffnen, neues Projekt anlegen (kostenlos).
+  2. Im Projekt: "Web-App hinzufügen" (</> Icon) -> Nickname vergeben -> registrieren.
+     Du bekommst ein firebaseConfig-Objekt (apiKey, authDomain, ...).
+     Das unten bei FIREBASE_CONFIG einfügen.
+  3. Im Menü links: "Build" -> "Authentication" -> "Get started"
+     -> Sign-in method -> "E-Mail/Passwort" aktivieren.
+  4. Im Menü links: "Build" -> "Firestore Database" -> "Create database"
+     -> Start im Produktionsmodus (Regeln fügen wir gleich manuell ein).
+  5. Bei Firestore -> Tab "Regeln" -> folgendes einfügen und veröffentlichen:
+
+     rules_version = '2';
+     service cloud.firestore {
+       match /databases/{database}/documents {
+         match /putzplan/{userId} {
+           allow read, write: if request.auth != null && request.auth.uid == userId;
+         }
+       }
+     }
+
+  6. Diese Datei als index.html in ein neues GitHub-Repo legen,
+     in den Repo-Einstellungen unter "Pages" die Quelle auf den
+     Branch/Ordner mit der index.html setzen. Fertig -> URL wie
+     https://DEINNAME.github.io/DEINREPO/
+
+  HINWEIS: Die Seite ist danach öffentlich erreichbar. Wegen der
+  Firestore-Regel oben kann aber jede*r nur auf die eigenen Daten
+  zugreifen (isoliert nach Login), nicht auf deine. Falls du die
+  Registrierung nur für dich willst, kannst du sie nach dem Anlegen
+  deines eigenen Kontos in Firebase Authentication im Konsolen-Tab
+  einfach nicht weiter bewerben – technisch unterbinden müsstest du
+  sie serverseitig, für den privaten Gebrauch reicht das i.d.R. aus.
+============================================================ -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');
+
+:root{
+  --bg: #14161a;
+  --surface: #1c1f25;
+  --surface-2: #232730;
+  --border: #2a2e37;
+  --text: #e8e6e1;
+  --text-dim: #8b8f98;
+  --green: #4caf7d;
+  --yellow: #e0a93e;
+  --red: #e0574b;
+  --accent: #6c93c7;
+}
+
+*{ box-sizing: border-box; }
+
+body, .app, .authwrap{
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.app{ max-width: 480px; margin: 0 auto; padding: 18px 14px 60px; min-height: 100vh; display:none; }
+.authwrap{ min-height: 100vh; display:flex; align-items:center; justify-content:center; padding: 20px; }
+
+.authcard{
+  width: 100%;
+  max-width: 340px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 22px 20px;
+}
+.authcard .eyebrow{ font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.14em; color:var(--accent); font-weight:600; text-transform:uppercase; }
+.authcard h1{ font-family:'JetBrains Mono',monospace; font-size:20px; margin:4px 0 16px; }
+.authcard input{
+  width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text);
+  border-radius:6px; padding:10px 12px; font-size:14px; margin-bottom:10px;
+}
+.authcard .row{ display:flex; gap:8px; }
+.authcard button{
+  flex:1; border-radius:6px; padding:10px; font-size:13px; font-weight:600; cursor:pointer; border:1px solid var(--border);
+}
+.authcard .btn-login{ background:var(--accent); color:#0f1216; border:none; }
+.authcard .btn-register{ background:var(--surface-2); color:var(--text); }
+.authcard .error{ color:var(--red); font-size:12.5px; margin-top:10px; min-height:16px; }
+.authcard .hint{ color:var(--text-dim); font-size:11.5px; margin-top:14px; line-height:1.5; }
+
+.header{ margin-bottom: 16px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+.header-main{ flex:1; }
+.eyebrow{ font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; color: var(--accent); font-weight: 600; text-transform: uppercase; }
+h1{ font-family: 'JetBrains Mono', monospace; font-size: 22px; margin: 4px 0 10px; font-weight: 700; letter-spacing: -0.01em; }
+.summary{ font-size: 13px; color: var(--text-dim); margin-bottom: 14px; }
+.summary b.y{ color: var(--yellow); font-weight: 600; }
+.summary b.r{ color: var(--red); font-weight: 600; }
+
+.who{ font-size:11px; color:var(--text-dim); text-align:right; font-family:'JetBrains Mono',monospace; }
+.who button{ display:block; margin-top:6px; background:none; border:1px solid var(--border); color:var(--text-dim); border-radius:5px; padding:4px 8px; font-size:11px; cursor:pointer; }
+
+.random-btn{
+  width: 100%; background: var(--accent); color: #0f1216; border: none; padding: 13px 16px;
+  border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 13px;
+  letter-spacing: 0.04em; cursor: pointer; text-transform: uppercase;
+}
+.random-btn:active{ transform: translateY(1px); }
+.random-btn:focus-visible, button:focus-visible, input:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.room{ margin-top: 18px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.room summary{
+  list-style:none; cursor:pointer; padding:12px 14px; display:flex; justify-content:space-between; align-items:center;
+  font-family:'JetBrains Mono',monospace; font-size:12.5px; letter-spacing:.06em; color:var(--text-dim); background:var(--surface-2);
+}
+.room summary::-webkit-details-marker{ display:none; }
+.room summary .name{ color: var(--text); font-weight: 700; }
+.room summary .arrow{ transition: transform .15s ease; }
+.room[open] summary .arrow{ transform: rotate(90deg); }
+
+.tasklist{ padding: 4px 0; }
+.task{ padding: 10px 14px; border-top: 1px solid var(--border); display: flex; align-items: flex-start; gap: 10px; }
+.led{ width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: var(--green); }
+.led.yellow{ background: var(--yellow); }
+.led.red{ background: var(--red); animation: pulse 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce){ .led.red{ animation: none; } }
+@keyframes pulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(224,87,75,0.55);} 50%{ box-shadow:0 0 0 4px rgba(224,87,75,0);} }
+
+.task-body{ flex: 1; min-width: 0; }
+.task-name{ font-size: 14px; font-weight: 500; }
+.task-meta{ font-size: 12px; color: var(--text-dim); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
+.task-actions{ display: flex; gap: 6px; align-items: center; }
+
+.btn-icon{ border:1px solid var(--border); background:transparent; color:var(--text-dim); border-radius:6px; width:30px; height:30px; font-size:14px; cursor:pointer; }
+.btn-done{ border:1px solid var(--green); background:rgba(76,175,125,0.12); color:var(--green); border-radius:6px; padding:0 10px; height:30px; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
+
+.settings{ padding:10px 14px 12px 34px; border-top:1px dashed var(--border); display:flex; flex-direction:column; gap:8px; }
+.settings-row{ display:flex; gap:10px; align-items:center; font-size:12px; color:var(--text-dim); flex-wrap:wrap; }
+.settings-row input{ width:54px; background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:5px; padding:4px 6px; font-size:12px; }
+.settings-actions{ display:flex; gap:8px; margin-top:2px; }
+.settings-actions button{ font-size:11px; padding:5px 10px; border-radius:5px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); cursor:pointer; }
+.settings-actions .delete{ border-color:var(--red); color:var(--red); background:rgba(224,87,75,0.08); }
+
+.add-row{ display:flex; gap:8px; padding:10px 14px 12px; border-top:1px solid var(--border); }
+.add-row input{ flex:1; background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:8px 10px; font-size:13px; }
+.add-row button{ background:var(--surface-2); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:0 12px; font-size:13px; cursor:pointer; }
+
+.flash{ animation: flash 1.4s ease; }
+@keyframes flash{ 0%{ box-shadow:0 0 0 2px var(--accent) inset; } 100%{ box-shadow:0 0 0 0 transparent inset; } }
+
+.toast{
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+  padding: 8px 14px; border-radius: 8px; font-size: 12.5px; opacity: 0; pointer-events: none; transition: opacity .2s ease;
+}
+.toast.show{ opacity: 1; }
+
+.footer-hint{ margin-top: 22px; font-size: 11.5px; color: var(--text-dim); text-align: center; font-family: 'JetBrains Mono', monospace; }
+</style>
+
+<div class="authwrap" id="authWrap">
+  <div class="authcard">
+    <div class="eyebrow">Status-Monitor · Login</div>
+    <h1>PUTZPLAN</h1>
+    <input type="email" id="authEmail" placeholder="E-Mail" autocomplete="username">
+    <input type="password" id="authPassword" placeholder="Passwort" autocomplete="current-password">
+    <div class="row">
+      <button class="btn-login" id="btnLogin">Einloggen</button>
+      <button class="btn-register" id="btnRegister">Registrieren</button>
+    </div>
+    <div class="error" id="authError"></div>
+    <div class="hint">Erstes Gerät: "Registrieren" erstellt dein Konto. Auf jedem weiteren Gerät genügt "Einloggen" mit denselben Daten – die Aufgaben sind dann überall synchron.</div>
+  </div>
+</div>
+
+<div class="app" id="app">
+  <div class="header">
+    <div class="header-main">
+      <div class="eyebrow">Status-Monitor · Wohnung</div>
+      <h1>PUTZPLAN</h1>
+      <div class="summary" id="summary">Lade Daten &hellip;</div>
+    </div>
+    <div class="who">
+      <span id="whoEmail"></span>
+      <button id="btnLogout">Abmelden</button>
+    </div>
+  </div>
+  <button class="random-btn" id="randomBtn">Zufällige Aufgabe</button>
+  <div id="rooms"></div>
+  <div class="footer-hint">Cloud-Sync aktiv · Zum Startbildschirm hinzufügen für App-Gefühl</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword,
+  createUserWithEmailAndPassword, signOut
+} from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
+import {
+  getFirestore, doc, getDoc, setDoc, onSnapshot
+} from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+
+// ==== HIER AUSFÜLLEN (aus der Firebase-Konsole, Projekteinstellungen -> Web-App) ====
+const FIREBASE_CONFIG = {
+  apiKey: "DEIN_API_KEY",
+  authDomain: "DEIN_PROJEKT.firebaseapp.com",
+  projectId: "DEIN_PROJEKT",
+  storageBucket: "DEIN_PROJEKT.appspot.com",
+  messagingSenderId: "DEINE_SENDER_ID",
+  appId: "DEINE_APP_ID"
+};
+// ======================================================================
+
+const firebaseApp = initializeApp(FIREBASE_CONFIG);
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
+
+const ROOMS = ["Küche", "Bad", "Flur", "Zimmer"];
+
+const DEFAULTS = [
+  {id:"k1", room:"Küche", name:"Spüle & Wasserhahn putzen/entkalken", yellowDays:3, redDays:6},
+  {id:"k2", room:"Küche", name:"Herdplatte abwischen", yellowDays:3, redDays:6},
+  {id:"k3", room:"Küche", name:"Arbeitsfläche freiräumen und wischen", yellowDays:2, redDays:4},
+  {id:"k4", room:"Küche", name:"Kühlschrank: ein Fach reinigen", yellowDays:14, redDays:30},
+  {id:"k5", room:"Küche", name:"Spülmaschine ein-/ausräumen", yellowDays:1, redDays:2},
+  {id:"k6", room:"Küche", name:"Mülleimer leeren + neue Tüte", yellowDays:2, redDays:4},
+  {id:"k7", room:"Küche", name:"Schränke außen abwischen", yellowDays:14, redDays:30},
+  {id:"k8", room:"Küche", name:"Toaster/Wasserkocher + Krümelfach", yellowDays:7, redDays:14},
+  {id:"b1", room:"Bad", name:"Waschbecken + Armatur", yellowDays:3, redDays:6},
+  {id:"b2", room:"Bad", name:"Toilette (innen + außen)", yellowDays:3, redDays:6},
+  {id:"b3", room:"Bad", name:"Spiegel putzen", yellowDays:5, redDays:10},
+  {id:"b4", room:"Bad", name:"Duschkabine/Wanne abziehen", yellowDays:4, redDays:8},
+  {id:"b5", room:"Bad", name:"Handtücher wechseln", yellowDays:5, redDays:9},
+  {id:"b6", room:"Bad", name:"Ablagen/Regal aufräumen", yellowDays:7, redDays:14},
+  {id:"b7", room:"Bad", name:"Mülleimer leeren", yellowDays:4, redDays:8},
+  {id:"b8", room:"Bad", name:"Fenster/Fensterbank", yellowDays:21, redDays:45},
+  {id:"f1", room:"Flur", name:"Schuhe sortieren", yellowDays:10, redDays:21},
+  {id:"f2", room:"Flur", name:"Garderobe/Kleiderhaken aufräumen", yellowDays:10, redDays:21},
+  {id:"f3", room:"Flur", name:"Boden saugen/wischen", yellowDays:5, redDays:10},
+  {id:"f4", room:"Flur", name:"Spiegel putzen", yellowDays:10, redDays:21},
+  {id:"f5", room:"Flur", name:"Post/Zettel-Stapel sortieren", yellowDays:5, redDays:10},
+  {id:"f6", room:"Flur", name:"Schlüsselbrett/Ablage aufräumen", yellowDays:10, redDays:21},
+  {id:"z1", room:"Zimmer", name:"Schreibtisch freiräumen", yellowDays:3, redDays:6},
+  {id:"z2", room:"Zimmer", name:"Nachttisch aufräumen", yellowDays:5, redDays:10},
+  {id:"z3", room:"Zimmer", name:"Bett frisch beziehen", yellowDays:7, redDays:14},
+  {id:"z4", room:"Zimmer", name:"Wäsche zusammenlegen", yellowDays:3, redDays:6},
+  {id:"z5", room:"Zimmer", name:"Kabelsalat am Schreibtisch ordnen", yellowDays:14, redDays:30},
+  {id:"z6", room:"Zimmer", name:"Eine Schublade ausmisten", yellowDays:21, redDays:45},
+  {id:"z7", room:"Zimmer", name:"Fensterbank/Fenster putzen", yellowDays:14, redDays:30},
+  {id:"z8", room:"Zimmer", name:"Bücher-/Ablagestapel sortieren", yellowDays:10, redDays:21},
+];
+
+let tasks = [];
+let currentUid = null;
+let unsubscribeSnapshot = null;
+let openSettings = new Set();
+let openRooms = new Set(ROOMS);
+
+const $rooms = document.getElementById("rooms");
+const $summary = document.getElementById("summary");
+const $toast = document.getElementById("toast");
+const $authWrap = document.getElementById("authWrap");
+const $app = document.getElementById("app");
+const $authError = document.getElementById("authError");
+const $whoEmail = document.getElementById("whoEmail");
+
+function showToast(msg){
+  $toast.textContent = msg;
+  $toast.classList.add("show");
+  setTimeout(()=>$toast.classList.remove("show"), 1600);
+}
+
+function daysSince(ts){ return Math.floor((Date.now() - ts) / 86400000); }
+
+function getStatus(task){
+  const d = daysSince(task.lastDone);
+  if (d < task.yellowDays) return "green";
+  if (d < task.redDays) return "yellow";
+  return "red";
+}
+
+function metaText(task){
+  const d = daysSince(task.lastDone);
+  if (d <= 0) return "heute erledigt";
+  if (d === 1) return "vor 1 Tag";
+  return `vor ${d} Tagen`;
+}
+
+function docRef(){ return doc(db, "putzplan", currentUid); }
+
+async function persist(){
+  try{
+    await setDoc(docRef(), { tasks }, { merge:false });
+  }catch(e){
+    console.error("Speichern fehlgeschlagen", e);
+    showToast("Speichern fehlgeschlagen – offline?");
+  }
+}
+
+function render(){
+  const counts = {yellow:0, red:0};
+  tasks.forEach(t=>{
+    const s = getStatus(t);
+    if (s === "yellow") counts.yellow++;
+    if (s === "red") counts.red++;
+  });
+  $summary.innerHTML = `<b class="y">${counts.yellow}</b> gelb &middot; <b class="r">${counts.red}</b> kritisch &middot; ${tasks.length} gesamt`;
+
+  $rooms.innerHTML = ROOMS.map(room=>{
+    const roomTasks = tasks.filter(t=>t.room===room);
+    const roomCounts = roomTasks.reduce((acc,t)=>{
+      const s = getStatus(t);
+      if (s!=="green") acc[s]++;
+      return acc;
+    }, {yellow:0, red:0});
+    const countLabel = roomCounts.red ? `${roomCounts.red} kritisch` : (roomCounts.yellow ? `${roomCounts.yellow} gelb` : "alles grün");
+
+    const rows = roomTasks.map(t=>{
+      const status = getStatus(t);
+      const settingsOpen = openSettings.has(t.id);
+      return `
+        <div class="task" data-id="${t.id}">
+          <div class="led ${status}"></div>
+          <div class="task-body">
+            <div class="task-name">${t.name}</div>
+            <div class="task-meta">${metaText(t)}</div>
+          </div>
+          <div class="task-actions">
+            <button class="btn-done" data-action="done" data-id="${t.id}">Erledigt</button>
+            <button class="btn-icon" data-action="toggle-settings" data-id="${t.id}" title="Einstellungen">&#9881;</button>
+          </div>
+        </div>
+        ${settingsOpen ? `
+        <div class="settings" data-id="${t.id}">
+          <div class="settings-row">
+            Gelb ab <input type="number" min="0" data-field="yellowDays" data-id="${t.id}" value="${t.yellowDays}"> Tagen
+            &middot; Rot ab <input type="number" min="0" data-field="redDays" data-id="${t.id}" value="${t.redDays}"> Tagen
+          </div>
+          <div class="settings-actions">
+            <button data-action="save-settings" data-id="${t.id}">Speichern</button>
+            <button class="delete" data-action="delete" data-id="${t.id}">Löschen</button>
+          </div>
+        </div>` : ""}
+      `;
+    }).join("");
+
+    return `
+      <details class="room" ${openRooms.has(room) ? "open" : ""} data-room="${room}">
+        <summary>
+          <span><span class="arrow">&#9656;</span> <span class="name">${room.toUpperCase()}</span></span>
+          <span class="count">${countLabel}</span>
+        </summary>
+        <div class="tasklist">
+          ${rows}
+          <div class="add-row">
+            <input type="text" placeholder="Neue Aufgabe für ${room}..." data-add-input="${room}">
+            <button data-action="add" data-room="${room}">+</button>
+          </div>
+        </div>
+      </details>
+    `;
+  }).join("");
+}
+
+function markDone(id){
+  const t = tasks.find(t=>t.id===id);
+  if (!t) return;
+  t.lastDone = Date.now();
+  persist();
+  render();
+  showToast("Als erledigt markiert ✓");
+}
+
+function deleteTask(id){
+  if (!confirm("Diese Aufgabe wirklich löschen?")) return;
+  tasks = tasks.filter(t=>t.id!==id);
+  openSettings.delete(id);
+  persist();
+  render();
+}
+
+function addTask(room, name){
+  if (!name || !name.trim()) return;
+  const id = "custom-" + Date.now() + "-" + Math.floor(Math.random()*1000);
+  tasks.push({id, room, name: name.trim(), yellowDays: 5, redDays: 10, lastDone: Date.now()});
+  persist();
+  render();
+}
+
+function pickRandomTask(){
+  const withStatus = tasks.map(t=>({t, status:getStatus(t)}));
+  let pool = withStatus.filter(x=>x.status==="red");
+  if (pool.length===0) pool = withStatus.filter(x=>x.status==="yellow");
+  if (pool.length===0) pool = withStatus;
+  if (pool.length===0) { showToast("Keine Aufgaben vorhanden"); return; }
+  const pick = pool[Math.floor(Math.random()*pool.length)].t;
+  openRooms.add(pick.room);
+  render();
+  requestAnimationFrame(()=>{
+    const el = document.querySelector(`.task[data-id="${pick.id}"]`);
+    if (el){
+      el.scrollIntoView({behavior:"smooth", block:"center"});
+      el.classList.add("flash");
+      setTimeout(()=>el.classList.remove("flash"), 1500);
+    }
+  });
+}
+
+document.getElementById("randomBtn").addEventListener("click", pickRandomTask);
+
+$rooms.addEventListener("click", (e)=>{
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+
+  if (action === "done") markDone(id);
+  if (action === "delete") deleteTask(id);
+  if (action === "toggle-settings"){
+    openSettings.has(id) ? openSettings.delete(id) : openSettings.add(id);
+    render();
+  }
+  if (action === "save-settings"){
+    const y = document.querySelector(`input[data-field="yellowDays"][data-id="${id}"]`);
+    const r = document.querySelector(`input[data-field="redDays"][data-id="${id}"]`);
+    const t = tasks.find(t=>t.id===id);
+    if (t && y && r){
+      t.yellowDays = Math.max(0, parseInt(y.value) || 0);
+      t.redDays = Math.max(t.yellowDays + 1, parseInt(r.value) || t.yellowDays + 1);
+      persist();
+    }
+    openSettings.delete(id);
+    render();
+  }
+  if (action === "add"){
+    const room = btn.dataset.room;
+    const input = document.querySelector(`input[data-add-input="${room}"]`);
+    addTask(room, input ? input.value : "");
+  }
+});
+
+$rooms.addEventListener("keydown", (e)=>{
+  if (e.key === "Enter" && e.target.matches("[data-add-input]")){
+    addTask(e.target.dataset.addInput, e.target.value);
+  }
+});
+
+$rooms.addEventListener("toggle", (e)=>{
+  const room = e.target.dataset.room;
+  if (!room) return;
+  if (e.target.open) openRooms.add(room); else openRooms.delete(room);
+}, true);
+
+// ---- Auth ----
+function authErrorText(code){
+  const map = {
+    "auth/invalid-email": "Ungültige E-Mail-Adresse.",
+    "auth/user-not-found": "Kein Konto mit dieser E-Mail gefunden.",
+    "auth/wrong-password": "Falsches Passwort.",
+    "auth/invalid-credential": "E-Mail oder Passwort falsch.",
+    "auth/email-already-in-use": "Für diese E-Mail existiert bereits ein Konto – bitte einloggen.",
+    "auth/weak-password": "Passwort zu schwach (mind. 6 Zeichen).",
+  };
+  return map[code] || "Etwas ist schiefgelaufen. Bitte erneut versuchen.";
+}
+
+document.getElementById("btnLogin").addEventListener("click", async ()=>{
+  $authError.textContent = "";
+  const email = document.getElementById("authEmail").value.trim();
+  const pw = document.getElementById("authPassword").value;
+  try{
+    await signInWithEmailAndPassword(auth, email, pw);
+  }catch(e){
+    $authError.textContent = authErrorText(e.code);
+  }
+});
+
+document.getElementById("btnRegister").addEventListener("click", async ()=>{
+  $authError.textContent = "";
+  const email = document.getElementById("authEmail").value.trim();
+  const pw = document.getElementById("authPassword").value;
+  try{
+    await createUserWithEmailAndPassword(auth, email, pw);
+  }catch(e){
+    $authError.textContent = authErrorText(e.code);
+  }
+});
+
+document.getElementById("btnLogout").addEventListener("click", async ()=>{
+  await signOut(auth);
+});
+
+onAuthStateChanged(auth, async (user)=>{
+  if (unsubscribeSnapshot){ unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+
+  if (!user){
+    currentUid = null;
+    $authWrap.style.display = "flex";
+    $app.style.display = "none";
+    return;
+  }
+
+  currentUid = user.uid;
+  $whoEmail.textContent = user.email || "";
+  $authWrap.style.display = "none";
+  $app.style.display = "block";
+
+  const ref = docRef();
+  unsubscribeSnapshot = onSnapshot(ref, async (snap)=>{
+    if (snap.exists() && Array.isArray(snap.data().tasks) && snap.data().tasks.length){
+      tasks = snap.data().tasks;
+    } else {
+      const now = Date.now();
+      tasks = DEFAULTS.map(t => ({...t, lastDone: now}));
+      await persist();
+    }
+    render();
+  }, (err)=>{
+    console.error(err);
+    showToast("Verbindung zur Cloud fehlgeschlagen");
+  });
+});
+
+setInterval(()=>{ if (currentUid) render(); }, 60000);
+</script>
