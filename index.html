@@ -1,5 +1,5 @@
 <!-- ============================================================
-  PUTZPLAN – Cloud-Version für GitHub Pages
+  PUTZPLAN – Cloud-Version für GitHub Pages + Android-App
   Sync über Firebase Authentication (E-Mail/Passwort) + Firestore.
 
   SETUP (einmalig, ca. 10 Minuten):
@@ -29,12 +29,23 @@
 
   HINWEIS: Die Seite ist danach öffentlich erreichbar. Wegen der
   Firestore-Regel oben kann aber jede*r nur auf die eigenen Daten
-  zugreifen (isoliert nach Login), nicht auf deine. Falls du die
-  Registrierung nur für dich willst, kannst du sie nach dem Anlegen
-  deines eigenen Kontos in Firebase Authentication im Konsolen-Tab
-  einfach nicht weiter bewerben – technisch unterbinden müsstest du
-  sie serverseitig, für den privaten Gebrauch reicht das i.d.R. aus.
+  zugreifen (isoliert nach Login), nicht auf deine.
+
+  DATENFORMAT: In Firestore liegt pro Nutzer ein Dokument
+  putzplan/{uid} mit { plans: [{id, name, rooms, tasks}] }.
+  Das alte Format { tasks: [...] } wird beim ersten Laden automatisch
+  in einen Plan "Wohnung" migriert. Wichtig: erst diese Datei auf
+  allen Geräten neu laden, bevor weiter Aufgaben abgehakt werden –
+  ein altes, noch offenes Browser-Tab würde sonst wieder das alte
+  Format speichern.
+
+  ANDROID: Diese Datei wird unverändert in der Android-App (Ordner
+  android/) als WebView-Asset gebündelt. Dort existiert
+  window.PutzplanNative und versorgt das Homescreen-Widget.
 ============================================================ -->
+<!DOCTYPE html>
+<html lang="de">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap');
@@ -87,16 +98,27 @@ body, .app, .authwrap{
 .authcard .error{ color:var(--red); font-size:12.5px; margin-top:10px; min-height:16px; }
 .authcard .hint{ color:var(--text-dim); font-size:11.5px; margin-top:14px; line-height:1.5; }
 
-.header{ margin-bottom: 16px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+.header{ margin-bottom: 12px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
 .header-main{ flex:1; }
 .eyebrow{ font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.14em; color: var(--accent); font-weight: 600; text-transform: uppercase; }
 h1{ font-family: 'JetBrains Mono', monospace; font-size: 22px; margin: 4px 0 10px; font-weight: 700; letter-spacing: -0.01em; }
-.summary{ font-size: 13px; color: var(--text-dim); margin-bottom: 14px; }
+.summary{ font-size: 13px; color: var(--text-dim); margin-bottom: 4px; }
 .summary b.y{ color: var(--yellow); font-weight: 600; }
 .summary b.r{ color: var(--red); font-weight: 600; }
 
 .who{ font-size:11px; color:var(--text-dim); text-align:right; font-family:'JetBrains Mono',monospace; }
 .who button{ display:block; margin-top:6px; background:none; border:1px solid var(--border); color:var(--text-dim); border-radius:5px; padding:4px 8px; font-size:11px; cursor:pointer; }
+
+.plan-bar{ display:flex; gap:6px; margin-bottom:12px; align-items:stretch; }
+.plan-bar select{
+  flex:1; min-width:0; background:var(--surface); border:1px solid var(--border); color:var(--text);
+  border-radius:6px; padding:8px 10px; font-size:13px; font-family:'JetBrains Mono',monospace; font-weight:600;
+}
+.plan-bar button{
+  background:var(--surface-2); border:1px solid var(--border); color:var(--text-dim);
+  border-radius:6px; padding:8px 10px; font-size:12.5px; cursor:pointer; white-space:nowrap;
+}
+.plan-bar button:active{ transform: translateY(1px); }
 
 .random-btn{
   width: 100%; background: var(--accent); color: #0f1216; border: none; padding: 13px 16px;
@@ -104,7 +126,7 @@ h1{ font-family: 'JetBrains Mono', monospace; font-size: 22px; margin: 4px 0 10p
   letter-spacing: 0.04em; cursor: pointer; text-transform: uppercase;
 }
 .random-btn:active{ transform: translateY(1px); }
-.random-btn:focus-visible, button:focus-visible, input:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+.random-btn:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .room{ margin-top: 18px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
 .room summary{
@@ -116,7 +138,7 @@ h1{ font-family: 'JetBrains Mono', monospace; font-size: 22px; margin: 4px 0 10p
 .room summary .arrow{ transition: transform .15s ease; }
 .room[open] summary .arrow{ transform: rotate(90deg); }
 
-.tasklist{ padding: 4px 0; }
+.tasklist{ padding: 4px 0 0; }
 .task{ padding: 10px 14px; border-top: 1px solid var(--border); display: flex; align-items: flex-start; gap: 10px; }
 .led{ width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: var(--green); }
 .led.yellow{ background: var(--yellow); }
@@ -125,7 +147,7 @@ h1{ font-family: 'JetBrains Mono', monospace; font-size: 22px; margin: 4px 0 10p
 @keyframes pulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(224,87,75,0.55);} 50%{ box-shadow:0 0 0 4px rgba(224,87,75,0);} }
 
 .task-body{ flex: 1; min-width: 0; }
-.task-name{ font-size: 14px; font-weight: 500; }
+.task-name{ font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .task-meta{ font-size: 12px; color: var(--text-dim); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
 .task-actions{ display: flex; gap: 6px; align-items: center; }
 
@@ -139,9 +161,20 @@ h1{ font-family: 'JetBrains Mono', monospace; font-size: 22px; margin: 4px 0 10p
 .settings-actions button{ font-size:11px; padding:5px 10px; border-radius:5px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); cursor:pointer; }
 .settings-actions .delete{ border-color:var(--red); color:var(--red); background:rgba(224,87,75,0.08); }
 
-.add-row{ display:flex; gap:8px; padding:10px 14px 12px; border-top:1px solid var(--border); }
-.add-row input{ flex:1; background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:8px 10px; font-size:13px; }
-.add-row button{ background:var(--surface-2); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:0 12px; font-size:13px; cursor:pointer; }
+.add-row{ display:flex; gap:8px; padding:12px 14px; }
+.add-row input{ flex:1; min-width:0; background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:9px 10px; font-size:13px; }
+.add-row button{
+  background:var(--accent); border:none; color:#0f1216; border-radius:6px; padding:0 14px;
+  font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap;
+}
+.add-row button:active{ transform: translateY(1px); }
+
+.add-area{ margin-top:18px; display:flex; gap:8px; }
+.add-area input{ flex:1; min-width:0; background:var(--surface); border:1px dashed var(--border); color:var(--text); border-radius:8px; padding:11px 12px; font-size:13px; }
+.add-area button{
+  background:var(--surface-2); border:1px solid var(--border); color:var(--text); border-radius:8px;
+  padding:0 14px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap;
+}
 
 .flash{ animation: flash 1.4s ease; }
 @keyframes flash{ 0%{ box-shadow:0 0 0 2px var(--accent) inset; } 100%{ box-shadow:0 0 0 0 transparent inset; } }
@@ -174,7 +207,7 @@ h1{ font-family: 'JetBrains Mono', monospace; font-size: 22px; margin: 4px 0 10p
 <div class="app" id="app">
   <div class="header">
     <div class="header-main">
-      <div class="eyebrow">Status-Monitor · Wohnung</div>
+      <div class="eyebrow">Status-Monitor</div>
       <h1>PUTZPLAN</h1>
       <div class="summary" id="summary">Lade Daten &hellip;</div>
     </div>
@@ -182,6 +215,12 @@ h1{ font-family: 'JetBrains Mono', monospace; font-size: 22px; margin: 4px 0 10p
       <span id="whoEmail"></span>
       <button id="btnLogout">Abmelden</button>
     </div>
+  </div>
+  <div class="plan-bar">
+    <select id="planSelect" title="Plan wechseln"></select>
+    <button id="btnPlanNew" title="Neuen Plan erstellen">+ Neu</button>
+    <button id="btnPlanRename" title="Plan umbenennen">&#9998;</button>
+    <button id="btnPlanDelete" title="Plan löschen">&#128465;</button>
   </div>
   <button class="random-btn" id="randomBtn">Zufällige Aufgabe</button>
   <div id="rooms"></div>
@@ -214,6 +253,7 @@ const firebaseApp = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp);
 
+// Seed-Daten für den allerersten Start (danach lebt alles in Firestore).
 const ROOMS = ["Küche", "Bad", "Flur", "Zimmer"];
 
 const DEFAULTS = [
@@ -249,11 +289,12 @@ const DEFAULTS = [
   {id:"z8", room:"Zimmer", name:"Bücher-/Ablagestapel sortieren", yellowDays:10, redDays:21},
 ];
 
-let tasks = [];
+let plans = [];
+let activePlanId = localStorage.getItem("putzplan.activePlanId") || null;
 let currentUid = null;
 let unsubscribeSnapshot = null;
 let openSettings = new Set();
-let openRooms = new Set(ROOMS);
+let openRooms = new Set();
 
 const $rooms = document.getElementById("rooms");
 const $summary = document.getElementById("summary");
@@ -262,11 +303,22 @@ const $authWrap = document.getElementById("authWrap");
 const $app = document.getElementById("app");
 const $authError = document.getElementById("authError");
 const $whoEmail = document.getElementById("whoEmail");
+const $planSelect = document.getElementById("planSelect");
 
 function showToast(msg){
   $toast.textContent = msg;
   $toast.classList.add("show");
   setTimeout(()=>$toast.classList.remove("show"), 1600);
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => (
+    {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]
+  ));
+}
+
+function newId(prefix){
+  return prefix + "-" + Date.now() + "-" + Math.floor(Math.random()*100000);
 }
 
 function daysSince(ts){ return Math.floor((Date.now() - ts) / 86400000); }
@@ -285,18 +337,66 @@ function metaText(task){
   return `vor ${d} Tagen`;
 }
 
+function activePlan(){
+  if (!plans.length) return null;
+  let p = plans.find(p=>p.id===activePlanId);
+  if (!p){
+    p = plans[0];
+    activePlanId = p.id;
+    localStorage.setItem("putzplan.activePlanId", activePlanId);
+    openRooms = new Set(p.rooms);
+  }
+  return p;
+}
+
+function switchPlan(id){
+  activePlanId = id;
+  localStorage.setItem("putzplan.activePlanId", id);
+  const p = plans.find(p=>p.id===id);
+  openRooms = new Set(p ? p.rooms : []);
+  openSettings.clear();
+  render();
+}
+
 function docRef(){ return doc(db, "putzplan", currentUid); }
 
 async function persist(){
   try{
-    await setDoc(docRef(), { tasks }, { merge:false });
+    await setDoc(docRef(), { plans }, { merge:false });
   }catch(e){
     console.error("Speichern fehlgeschlagen", e);
     showToast("Speichern fehlgeschlagen – offline?");
   }
 }
 
+// Meldet den kompletten Datenstand an die Android-App (Widget).
+// Im Browser existiert window.PutzplanNative nicht -> No-op.
+function notifyNative(){
+  try{
+    if (window.PutzplanNative && window.PutzplanNative.updateTasks){
+      window.PutzplanNative.updateTasks(JSON.stringify(plans));
+    }
+  }catch(e){ /* Widget-Update darf die App nie stören */ }
+}
+
+function renderPlanBar(){
+  $planSelect.innerHTML = plans.map(p =>
+    `<option value="${escapeHtml(p.id)}" ${p.id===activePlanId ? "selected" : ""}>${escapeHtml(p.name)}</option>`
+  ).join("");
+}
+
 function render(){
+  const plan = activePlan();
+  renderPlanBar();
+
+  if (!plan){
+    $summary.textContent = "Kein Plan vorhanden";
+    $rooms.innerHTML = "";
+    notifyNative();
+    return;
+  }
+
+  const tasks = plan.tasks;
   const counts = {yellow:0, red:0};
   tasks.forEach(t=>{
     const s = getStatus(t);
@@ -305,7 +405,7 @@ function render(){
   });
   $summary.innerHTML = `<b class="y">${counts.yellow}</b> gelb &middot; <b class="r">${counts.red}</b> kritisch &middot; ${tasks.length} gesamt`;
 
-  $rooms.innerHTML = ROOMS.map(room=>{
+  $rooms.innerHTML = plan.rooms.map(room=>{
     const roomTasks = tasks.filter(t=>t.room===room);
     const roomCounts = roomTasks.reduce((acc,t)=>{
       const s = getStatus(t);
@@ -318,51 +418,59 @@ function render(){
       const status = getStatus(t);
       const settingsOpen = openSettings.has(t.id);
       return `
-        <div class="task" data-id="${t.id}">
+        <div class="task" data-id="${escapeHtml(t.id)}">
           <div class="led ${status}"></div>
           <div class="task-body">
-            <div class="task-name">${t.name}</div>
+            <div class="task-name">${escapeHtml(t.name)}</div>
             <div class="task-meta">${metaText(t)}</div>
           </div>
           <div class="task-actions">
-            <button class="btn-done" data-action="done" data-id="${t.id}">Erledigt</button>
-            <button class="btn-icon" data-action="toggle-settings" data-id="${t.id}" title="Einstellungen">&#9881;</button>
+            <button class="btn-done" data-action="done" data-id="${escapeHtml(t.id)}">Erledigt</button>
+            <button class="btn-icon" data-action="toggle-settings" data-id="${escapeHtml(t.id)}" title="Einstellungen">&#9881;</button>
           </div>
         </div>
         ${settingsOpen ? `
-        <div class="settings" data-id="${t.id}">
+        <div class="settings" data-id="${escapeHtml(t.id)}">
           <div class="settings-row">
-            Gelb ab <input type="number" min="0" data-field="yellowDays" data-id="${t.id}" value="${t.yellowDays}"> Tagen
-            &middot; Rot ab <input type="number" min="0" data-field="redDays" data-id="${t.id}" value="${t.redDays}"> Tagen
+            Gelb ab <input type="number" min="0" data-field="yellowDays" data-id="${escapeHtml(t.id)}" value="${t.yellowDays}"> Tagen
+            &middot; Rot ab <input type="number" min="0" data-field="redDays" data-id="${escapeHtml(t.id)}" value="${t.redDays}"> Tagen
           </div>
           <div class="settings-actions">
-            <button data-action="save-settings" data-id="${t.id}">Speichern</button>
-            <button class="delete" data-action="delete" data-id="${t.id}">Löschen</button>
+            <button data-action="save-settings" data-id="${escapeHtml(t.id)}">Speichern</button>
+            <button class="delete" data-action="delete" data-id="${escapeHtml(t.id)}">Löschen</button>
           </div>
         </div>` : ""}
       `;
     }).join("");
 
     return `
-      <details class="room" ${openRooms.has(room) ? "open" : ""} data-room="${room}">
+      <details class="room" ${openRooms.has(room) ? "open" : ""} data-room="${escapeHtml(room)}">
         <summary>
-          <span><span class="arrow">&#9656;</span> <span class="name">${room.toUpperCase()}</span></span>
+          <span><span class="arrow">&#9656;</span> <span class="name">${escapeHtml(room.toUpperCase())}</span></span>
           <span class="count">${countLabel}</span>
         </summary>
         <div class="tasklist">
-          ${rows}
           <div class="add-row">
-            <input type="text" placeholder="Neue Aufgabe für ${room}..." data-add-input="${room}">
-            <button data-action="add" data-room="${room}">+</button>
+            <input type="text" placeholder="Neue Aufgabe..." data-add-input="${escapeHtml(room)}">
+            <button data-action="add" data-room="${escapeHtml(room)}">+ Hinzufügen</button>
           </div>
+          ${rows}
         </div>
       </details>
     `;
-  }).join("");
+  }).join("") + `
+    <div class="add-area">
+      <input type="text" placeholder="Neuer Bereich (z. B. Balkon)..." data-add-area-input>
+      <button data-action="add-area">+ Bereich</button>
+    </div>
+  `;
+
+  notifyNative();
 }
 
 function markDone(id){
-  const t = tasks.find(t=>t.id===id);
+  const plan = activePlan();
+  const t = plan && plan.tasks.find(t=>t.id===id);
   if (!t) return;
   t.lastDone = Date.now();
   persist();
@@ -371,22 +479,51 @@ function markDone(id){
 }
 
 function deleteTask(id){
+  const plan = activePlan();
+  if (!plan) return;
   if (!confirm("Diese Aufgabe wirklich löschen?")) return;
-  tasks = tasks.filter(t=>t.id!==id);
+  plan.tasks = plan.tasks.filter(t=>t.id!==id);
   openSettings.delete(id);
   persist();
   render();
 }
 
 function addTask(room, name){
-  if (!name || !name.trim()) return;
-  const id = "custom-" + Date.now() + "-" + Math.floor(Math.random()*1000);
-  tasks.push({id, room, name: name.trim(), yellowDays: 5, redDays: 10, lastDone: Date.now()});
+  const plan = activePlan();
+  if (!plan) return;
+  if (!name || !name.trim()){
+    showToast("Bitte einen Namen eingeben");
+    return;
+  }
+  plan.tasks.push({id: newId("custom"), room, name: name.trim(), yellowDays: 5, redDays: 10, lastDone: Date.now()});
+  openRooms.add(room);
   persist();
   render();
+  showToast("Aufgabe hinzugefügt ✓");
+}
+
+function addArea(name){
+  const plan = activePlan();
+  if (!plan) return;
+  const clean = (name || "").trim();
+  if (!clean){
+    showToast("Bitte einen Namen eingeben");
+    return;
+  }
+  if (plan.rooms.some(r=>r.toLowerCase() === clean.toLowerCase())){
+    showToast("Diesen Bereich gibt es schon");
+    return;
+  }
+  plan.rooms.push(clean);
+  openRooms.add(clean);
+  persist();
+  render();
+  showToast("Bereich hinzugefügt ✓");
 }
 
 function pickRandomTask(){
+  const plan = activePlan();
+  const tasks = plan ? plan.tasks : [];
   const withStatus = tasks.map(t=>({t, status:getStatus(t)}));
   let pool = withStatus.filter(x=>x.status==="red");
   if (pool.length===0) pool = withStatus.filter(x=>x.status==="yellow");
@@ -407,6 +544,50 @@ function pickRandomTask(){
 
 document.getElementById("randomBtn").addEventListener("click", pickRandomTask);
 
+// ---- Plan-Menü ----
+$planSelect.addEventListener("change", ()=>{
+  switchPlan($planSelect.value);
+});
+
+document.getElementById("btnPlanNew").addEventListener("click", ()=>{
+  const name = prompt("Name des neuen Plans:", "Neuer Plan");
+  if (name === null) return;
+  const clean = name.trim();
+  if (!clean){ showToast("Bitte einen Namen eingeben"); return; }
+  const plan = {id: newId("plan"), name: clean, rooms: ["Allgemein"], tasks: []};
+  plans.push(plan);
+  persist();
+  switchPlan(plan.id);
+  showToast("Plan erstellt ✓");
+});
+
+document.getElementById("btnPlanRename").addEventListener("click", ()=>{
+  const plan = activePlan();
+  if (!plan) return;
+  const name = prompt("Neuer Name:", plan.name);
+  if (name === null) return;
+  const clean = name.trim();
+  if (!clean){ showToast("Bitte einen Namen eingeben"); return; }
+  plan.name = clean;
+  persist();
+  render();
+});
+
+document.getElementById("btnPlanDelete").addEventListener("click", ()=>{
+  const plan = activePlan();
+  if (!plan) return;
+  if (plans.length <= 1){
+    showToast("Der letzte Plan kann nicht gelöscht werden");
+    return;
+  }
+  if (!confirm(`Plan "${plan.name}" mit allen Aufgaben löschen?`)) return;
+  plans = plans.filter(p=>p.id!==plan.id);
+  persist();
+  switchPlan(plans[0].id);
+  showToast("Plan gelöscht");
+});
+
+// ---- Aufgabenliste (Event-Delegation) ----
 $rooms.addEventListener("click", (e)=>{
   const btn = e.target.closest("[data-action]");
   if (!btn) return;
@@ -420,9 +601,11 @@ $rooms.addEventListener("click", (e)=>{
     render();
   }
   if (action === "save-settings"){
-    const y = document.querySelector(`input[data-field="yellowDays"][data-id="${id}"]`);
-    const r = document.querySelector(`input[data-field="redDays"][data-id="${id}"]`);
-    const t = tasks.find(t=>t.id===id);
+    const settingsBox = btn.closest(".settings");
+    const y = settingsBox && settingsBox.querySelector(`input[data-field="yellowDays"]`);
+    const r = settingsBox && settingsBox.querySelector(`input[data-field="redDays"]`);
+    const plan = activePlan();
+    const t = plan && plan.tasks.find(t=>t.id===id);
     if (t && y && r){
       t.yellowDays = Math.max(0, parseInt(y.value) || 0);
       t.redDays = Math.max(t.yellowDays + 1, parseInt(r.value) || t.yellowDays + 1);
@@ -432,15 +615,23 @@ $rooms.addEventListener("click", (e)=>{
     render();
   }
   if (action === "add"){
-    const room = btn.dataset.room;
-    const input = document.querySelector(`input[data-add-input="${room}"]`);
-    addTask(room, input ? input.value : "");
+    const input = btn.closest(".add-row").querySelector("input");
+    addTask(btn.dataset.room, input ? input.value : "");
+  }
+  if (action === "add-area"){
+    const input = btn.closest(".add-area").querySelector("input");
+    addArea(input ? input.value : "");
   }
 });
 
 $rooms.addEventListener("keydown", (e)=>{
-  if (e.key === "Enter" && e.target.matches("[data-add-input]")){
+  if (e.key !== "Enter") return;
+  if (e.target.matches("[data-add-input]")){
+    e.preventDefault();
     addTask(e.target.dataset.addInput, e.target.value);
+  } else if (e.target.matches("[data-add-area-input]")){
+    e.preventDefault();
+    addArea(e.target.value);
   }
 });
 
@@ -489,11 +680,36 @@ document.getElementById("btnLogout").addEventListener("click", async ()=>{
   await signOut(auth);
 });
 
+// Altes Firestore-Format { tasks: [...] } -> neues Format { plans: [...] }.
+function migrateLegacy(tasks){
+  const rooms = [...ROOMS];
+  tasks.forEach(t=>{
+    if (t.room && !rooms.includes(t.room)) rooms.push(t.room);
+  });
+  return [{id: newId("plan"), name: "Wohnung", rooms, tasks}];
+}
+
+function seedPlans(){
+  const now = Date.now();
+  return [{
+    id: newId("plan"),
+    name: "Wohnung",
+    rooms: [...ROOMS],
+    tasks: DEFAULTS.map(t => ({...t, lastDone: now})),
+  }];
+}
+
 onAuthStateChanged(auth, async (user)=>{
   if (unsubscribeSnapshot){ unsubscribeSnapshot(); unsubscribeSnapshot = null; }
 
   if (!user){
     currentUid = null;
+    plans = [];
+    try{
+      if (window.PutzplanNative && window.PutzplanNative.updateTasks){
+        window.PutzplanNative.updateTasks("[]");
+      }
+    }catch(e){}
     $authWrap.style.display = "flex";
     $app.style.display = "none";
     return;
@@ -506,12 +722,25 @@ onAuthStateChanged(auth, async (user)=>{
 
   const ref = docRef();
   unsubscribeSnapshot = onSnapshot(ref, async (snap)=>{
-    if (snap.exists() && Array.isArray(snap.data().tasks) && snap.data().tasks.length){
-      tasks = snap.data().tasks;
+    const data = snap.exists() ? snap.data() : null;
+    if (data && Array.isArray(data.plans) && data.plans.length){
+      plans = data.plans;
+    } else if (data && Array.isArray(data.tasks) && data.tasks.length){
+      // Altes Format: nur einmal migrieren, nicht auf dem lokalen Echo eigener Writes
+      if (!snap.metadata.hasPendingWrites){
+        plans = migrateLegacy(data.tasks);
+        await persist();
+      }
     } else {
-      const now = Date.now();
-      tasks = DEFAULTS.map(t => ({...t, lastDone: now}));
-      await persist();
+      if (!snap.metadata.hasPendingWrites){
+        plans = seedPlans();
+        await persist();
+      }
+    }
+    if (plans.length && !plans.find(p=>p.id===activePlanId)){
+      activePlanId = plans[0].id;
+      localStorage.setItem("putzplan.activePlanId", activePlanId);
+      openRooms = new Set(plans[0].rooms);
     }
     render();
   }, (err)=>{
