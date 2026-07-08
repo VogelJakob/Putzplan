@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Muss zur Farbpalette in index.html passen. -->
+    <color name="bg">#14161a</color>
+    <color name="ic_launcher_background">#1c1f25</color>
+    <color name="status_green">#4caf7d</color>
+    <color name="status_yellow">#e0a93e</color>
+    <color name="status_red">#e0574b</color>
+    <color name="widget_surface">#ee1c1f25</color>
+    <color name="widget_border">#2a2e37</color>
+    <color name="widget_text">#e8e6e1</color>
+    <color name="widget_text_dim">#8b8f98</color>
+    <color name="widget_gray">#8b8f98</color>
+</resources>
