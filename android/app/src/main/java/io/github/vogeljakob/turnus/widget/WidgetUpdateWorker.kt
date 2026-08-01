@@ -1,18 +1,21 @@
-package io.github.vogeljakob.putzplan
+package io.github.vogeljakob.turnus.widget
 
 import android.content.Context
+import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 /** Berechnet das Widget stündlich neu, damit die Ampel mit der Zeit umspringt. */
-class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+class WidgetUpdateWorker(
+    context: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(context, params) {
 
-    override fun doWork(): Result {
-        PutzplanWidgetProvider.refreshAll(applicationContext)
+    override suspend fun doWork(): Result {
+        TurnusWidgetProvider.refresh(applicationContext)
         return Result.success()
     }
 
@@ -21,7 +24,7 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Worker(co
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 "widget-refresh",
                 ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<WidgetUpdateWorker>(1, TimeUnit.HOURS).build()
+                PeriodicWorkRequestBuilder<WidgetUpdateWorker>(1, TimeUnit.HOURS).build(),
             )
         }
     }

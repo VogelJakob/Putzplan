@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Die App arbeitet vollständig lokal und braucht kein Netz. -->
 
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@style/Theme.Putzplan"
+        android:theme="@style/Theme.Turnus"
         android:allowBackup="true"
         android:supportsRtl="true">
 
@@ -22,7 +22,7 @@
         </activity>
 
         <receiver
-            android:name=".PutzplanWidgetProvider"
+            android:name=".widget.TurnusWidgetProvider"
             android:exported="false"
             android:label="@string/widget_label">
             <intent-filter>
@@ -30,7 +30,7 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_putzplan_info" />
+                android:resource="@xml/widget_turnus_info" />
         </receiver>
 
     </application>

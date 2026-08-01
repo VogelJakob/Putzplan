@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Putzplan</string>
-    <string name="app_name_upper">PUTZPLAN</string>
-    <string name="widget_label">Putzplan-Status</string>
+    <string name="app_name">Turnus</string>
+    <string name="app_name_upper">TURNUS</string>
+    <string name="widget_label">Turnus-Status</string>
     <string name="widget_description">Zeigt, ob Aufgaben gerade gelb oder rot sind.</string>
     <string name="widget_no_data">App öffnen</string>
     <string name="widget_all_green">Alles grün ✓</string>
