@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Putzplan"
+rootProject.name = "Turnus"
 include(":app")

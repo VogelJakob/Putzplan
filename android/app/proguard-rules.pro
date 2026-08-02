@@ -1,5 +1,2 @@
-# Minify ist deaktiviert. Falls es je aktiviert wird: die Bridge-Methoden
-# dürfen nicht umbenannt werden, sonst findet die WebView sie nicht.
--keepclassmembers class io.github.vogeljakob.putzplan.PutzplanBridge {
-    @android.webkit.JavascriptInterface <methods>;
-}
+# Minify ist deaktiviert. Room und Compose bringen ihre eigenen
+# Consumer-Regeln mit, hier ist daher nichts zu ergänzen.

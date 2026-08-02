@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Muss zur Farbpalette in index.html passen. -->
+    <!-- Muss zur Palette in ui/Theme.kt passen: das Widget ist ein
+         RemoteViews-Layout und kann das Compose-Theme nicht mitbenutzen. -->
     <color name="bg">#14161a</color>
     <color name="ic_launcher_background">#1c1f25</color>
     <color name="status_green">#4caf7d</color>
