@@ -99,6 +99,15 @@ android/app/src/main/java/io/github/vogeljakob/turnus/
 
 ## 6. Roadmap
 
+- **Standardaufgaben & Gambling** – geplant, siehe
+  [`docs/plan-standardaufgaben-und-gambling.md`](docs/plan-standardaufgaben-und-gambling.md):
+  ein wiederverwendbarer Vorlagen-Katalog (statt des einmaligen Startplans) und
+  eine gewichtete Ziehung, die aus dem Intervall einer Aufgabe eine
+  Wahrscheinlichkeit macht.
+- **To-Do-Liste** – die Ziehung soll später mehrere Aufgaben auf einmal ziehen
+  können; diese Menge ist dann die Tagesliste. Dazu kämen einmalige Aufgaben
+  ohne Turnus, die beim Abhaken verschwinden, statt ihr Intervall neu zu
+  starten. Bewusst nach der Ziehung eingeplant, weil sie darauf aufbaut.
 - **Cloud-Sync / mehrere Geräte** – bewusst zurückgestellt. Eine frühere
   Version lief komplett über Firebase Authentication + Firestore; dieser Stand
   liegt unverändert im Branch
